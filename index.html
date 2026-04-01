@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BlackJack - OBB Online</title>
+    <style>
+        :root { 
+            --accent: #00d2ff; --bg: #050a12; --red: #ff3e3e; --gold: #f1c40f; 
+            --glow-blue: 0 0 15px rgba(0, 210, 255, 0.7);
+        }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); background-image: radial-gradient(circle at center, #0d1b2a 0%, #050a12 100%); color: white; margin: 0; display: flex; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }
+        
+        .header { position: absolute; top: 10px; display: flex; gap: 8px; z-index: 100; width: 95%; justify-content: center; }
+        .stat-box { background: rgba(0,0,0,0.8); border: 1px solid rgba(0, 210, 255, 0.2); padding: 5px 12px; border-radius: 12px; text-align: center; min-width: 95px; box-shadow: var(--glow-blue); }
+        .stat-label { font-size: 7px; color: var(--accent); text-transform: uppercase; letter-spacing: 1px; }
+        .stat-value { font-size: 13px; font-weight: 800; }
+
+        #main-menu { text-align: center; background: rgba(0,0,0,0.4); padding: 40px; border-radius: 20px; border: 1px solid rgba(0, 210, 255, 0.1); }
+        #room-input { padding: 15px; border-radius: 10px; background: black; border: 2px solid var(--accent); color: white; text-align: center; width: 240px; font-size: 16px; font-weight: bold; outline: none; }
+
+        #game-container { display: none; width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 20px; }
+        .cards { display: flex; justify-content: center; min-height: 100px; padding: 10px; }
+        
+        .card { 
+            width: 58px; height: 85px; background: white; color: #111; border-radius: 8px; border: 1px solid var(--accent); 
+            display: flex; flex-direction: column; justify-content: space-between; padding: 5px; font-weight: 900; font-size: 13px; 
+            margin-left: -35px; box-shadow: 0 5px 15px rgba(0,0,0,0.5); 
+            animation: slideIn 0.4s ease-out forwards; 
+        }
+
+        .gold-glow {
+            border: 2px solid var(--gold) !important;
+            box-shadow: 0 0 20px var(--gold), 0 0 40px rgba(241, 196, 15, 0.5) !important;
+            animation: pulse-gold 1.5s infinite !important;
+        }
+        @keyframes pulse-gold {
+            0% { transform: scale(1); box-shadow: 0 0 20px var(--gold); }
+            50% { transform: scale(1.05); box-shadow: 0 0 35px var(--gold); }
+            100% { transform: scale(1); box-shadow: 0 0 20px var(--gold); }
+        }
+
+        @keyframes slideIn { from { transform: translateY(-200px) rotate(20deg); opacity: 0; } to { transform: translateY(0) rotate(0deg); opacity: 1; } }
+
+        #pot-area { width: 110px; height: 110px; border: 2px dashed rgba(0, 210, 255, 0.3); border-radius: 50%; position: relative; display: flex; align-items: center; justify-content: center; }
+        .visual-chip { position: absolute; width: 42px; height: 42px; border-radius: 50%; border: 3px dashed rgba(255,255,255,0.4); display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 900; color: white; text-shadow: 0 1px 2px black; box-shadow: 0 4px 8px rgba(0,0,0,0.6); animation: pop 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
+
+        .chip-btn { width: 48px; height: 48px; border-radius: 50%; border: 3px dashed rgba(255,255,255,0.3); cursor: pointer; font-weight: 900; color: white; font-size: 11px; }
+        .btn { padding: 12px 20px; border-radius: 10px; border: none; font-weight: 900; cursor: pointer; font-size: 11px; text-transform: uppercase; }
+        .btn-main { background: linear-gradient(135deg, var(--accent), #3a7bd5); color: white; }
+
+        #lobby-btn { position: fixed; bottom: 15px; right: 15px; font-size: 16px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 50%; width: 32px; height: 32px; cursor: pointer; display: flex; align-items: center; justify-content: center; opacity: 0.4; z-index: 1000; }
+        .full-overlay { position: fixed; inset: 0; background: rgba(5, 10, 18, 0.98); display: none; align-items: center; justify-content: center; z-index: 2000; flex-direction: column; }
+        .badge { font-size:10px; background:var(--accent); color:black; padding:2px 10px; border-radius:5px; font-weight: 800; margin-top: 5px; }
+    </style>
+</head>
+<body>
+
+<script src="/socket.io/socket.io.js"></script>
+
+<div class="header">
+    <div class="stat-box"><div class="stat-label">P1 BAKİYE</div><div class="stat-value" id="b1-val">10.000</div></div>
+    <div class="stat-box"><div class="stat-label">P2 BAKİYE</div><div class="stat-value" id="b2-val">10.000</div></div>
+    <div class="stat-box"><div class="stat-label">MASA</div><div class="stat-value" id="pot-val" style="color:var(--gold)">0</div></div>
+</div>
+
+<div id="lobby-btn" onclick="location.reload()" style="display:none;">🏠</div>
+
+<div id="main-menu">
+    <h1 style="letter-spacing:8px; color:white;">OBB <span style="color:var(--accent)">ONLINE</span></h1>
+    <input type="text" id="room-input" placeholder="ODA KODU" autocomplete="off"><br>
+    <div style="display:flex; gap:10px; margin-top:15px;">
+        <button class="btn btn-main" onclick="joinRoom('p1')" style="flex: 1;">ODA KUR</button>
+        <button class="btn" onclick="joinRoom('p2')" style="background:#222; color:white; flex: 1;">KATIL</button>
+    </div>
+</div>
+
+<div id="game-container">
+    <div id="turn-label" style="color:var(--gold); font-weight:900; letter-spacing:3px; font-size:12px;">BAHİS AŞAMASI</div>
+    <div style="display:flex; gap:30px; align-items:center;">
+        <div style="text-align:center"><div id="p1-cards" class="cards"></div><div class="badge">P1: <span id="p1-score">0</span></div></div>
+        <div id="pot-area" onclick="pullBack()"><div id="visual-chips"></div></div>
+        <div style="text-align:center"><div id="p2-cards" class="cards"></div><div class="badge">P2: <span id="p2-score">0</span></div></div>
+    </div>
+
+    <div id="controls" style="margin-top:20px;">
+        <div id="bet-btns" style="display:none; gap:12px;">
+            <button id="chip-1k" class="chip-btn" style="background: radial-gradient(circle, #3a7bd5, #00d2ff);" onclick="addBet(1000)">1K</button>
+            <button id="chip-5k" class="chip-btn" style="background: radial-gradient(circle, #b91d1d, #ff3e3e);" onclick="addBet(5000)">5K</button>
+            <button id="chip-10k" class="chip-btn" style="background: radial-gradient(circle, #b8860b, #f1c40f);" onclick="addBet(10000)">10K</button>
+            <button class="btn btn-main" onclick="playAction('deal')">DAĞIT</button>
+        </div>
+        <div id="play-btns" style="display:none; gap:15px;">
+            <button class="btn" style="background:white; color:black; width:100px;" onclick="playAction('hit')">KART ÇEK</button>
+            <button class="btn" style="background:var(--red); color:white; width:100px;" onclick="playAction('stand')">DUR</button>
+        </div>
+    </div>
+</div>
+
+<div id="result-modal" class="full-overlay">
+    <h1 id="winner-text" style="color:var(--gold); font-size:40px;"></h1>
+    <div style="display:flex; flex-direction:column; gap:12px; margin-top:20px;">
+        <button id="next-round-btn" class="btn btn-main" style="display:none; width: 220px;" onclick="playAction('reset')">YENİ TUR</button>
+        
+        <button class="btn" style="background:#333; color:white; width: 220px;" onclick="location.reload()">MENÜYE DÖN</button>
+    </div>
+</div>
+
+<script>
+    const socket = io();
+    let myRoom = '', myRole = '', b1 = 10000, b2 = 10000, pot = 0;
+    let p1Cards = [], p2Cards = [], chips = [], turn = '';
+
+    function joinRoom(r) {
+        myRoom = document.getElementById('room-input').value; if(!myRoom) return;
+        myRole = r; socket.emit('join-room', { room: myRoom, role: r, balance: 10000 });
+        document.getElementById('main-menu').style.display = 'none';
+        document.getElementById('game-container').style.display = 'flex';
+        document.getElementById('lobby-btn').style.display = 'flex';
+    }
+
+    function addBet(v) { if(myRole === 'p1' && turn === '' && b1 >= v && b2 >= v) { b1 -= v; b2 -= v; pot += (v * 2); chips.push(v); sync(); } }
+    function pullBack() { if(myRole === 'p1' && turn === '' && chips.length > 0) { let last = chips.pop(); b1 += last; b2 += last; pot -= (last * 2); sync(); } }
+    function sync() { socket.emit('sync-action', { room: myRoom, type: 'sync', b1, b2, pot, chips }); }
+
+    function playAction(type) {
+        let d = { room: myRoom, type: type };
+        if(type === 'deal' && myRole === 'p1' && pot > 0) { d.p1K = [draw(), draw()]; d.p2K = [draw(), draw()]; d.newTurn = 'p1'; }
+        else if(type === 'hit' && turn === myRole) { d.card = draw(); d.who = turn; }
+        else if(type === 'stand' && turn === myRole) { d.newTurn = (turn === 'p1') ? 'p2' : 'finish'; }
+        else if(type === 'reset' && myRole === 'p1') { d.b1 = b1; d.b2 = b2; }
+        if(d.type) socket.emit('sync-action', d);
+    }
+
+    socket.on('update-game', (data) => {
+        if(data.type === 'sync') { b1 = data.b1; b2 = data.b2; pot = data.pot; chips = data.chips; }
+        else if(data.type === 'deal') { p1Cards = data.p1K; p2Cards = data.p2K; turn = data.newTurn; document.getElementById('result-modal').style.display = 'none'; }
+        else if(data.type === 'hit') { 
+            if(data.who === 'p1') p1Cards.push(data.card); else p2Cards.push(data.card); 
+            // OTO SIRA DEĞİŞTİRME KONTROLÜ
+            if(data.who === myRole) {
+                let score = calc(data.who === 'p1' ? p1Cards : p2Cards);
+                if(score >= 21) { setTimeout(() => playAction('stand'), 500); }
+            }
+        }
+        else if(data.type === 'stand') { turn = data.newTurn; if(turn === 'finish') endRound(); }
+        else if(data.type === 'reset') { p1Cards=[]; p2Cards=[]; pot=0; chips=[]; turn=''; b1=data.b1; b2=data.b2; document.getElementById('result-modal').style.display = 'none'; }
+        render();
+    });
+
+    socket.on('player-info', (d) => { if(myRole === 'p1') { b2 = d.balance; sync(); } else { b1 = d.balance; } });
+    socket.on('player-left', () => location.reload());
+
+    function render() {
+        document.getElementById('b1-val').innerText = b1.toLocaleString();
+        document.getElementById('b2-val').innerText = b2.toLocaleString();
+        document.getElementById('pot-val').innerText = pot.toLocaleString();
+        document.getElementById('turn-label').innerText = turn ? turn.toUpperCase() + " SIRASI" : "BAHİS AŞAMASI";
+        document.getElementById('bet-btns').style.display = (myRole === 'p1' && turn === '') ? 'flex' : 'none';
+        document.getElementById('play-btns').style.display = (turn === myRole) ? 'flex' : 'none';
+
+        let minB = Math.min(b1, b2);
+        document.getElementById('chip-1k').style.display = minB >= 1000 ? 'block' : 'none';
+        document.getElementById('chip-5k').style.display = minB >= 5000 ? 'block' : 'none';
+        document.getElementById('chip-10k').style.display = minB >= 10000 ? 'block' : 'none';
+
+        const pA = document.getElementById('visual-chips'); pA.innerHTML = '';
+        if(turn === '') chips.slice(-15).forEach((v, i) => {
+            let c = document.createElement('div'); c.className = 'visual-chip'; c.style.bottom = (i*4)+'px';
+            c.style.background = v===1000 ? 'radial-gradient(circle, #3a7bd5, #00d2ff)' : v===5000 ? 'radial-gradient(circle, #b91d1d, #ff3e3e)' : 'radial-gradient(circle, #b8860b, #f1c40f)';
+            c.innerText = (v/1000)+'K'; pA.appendChild(c);
+        });
+
+        const renderHand = (arr, id) => {
+            const el = document.getElementById(id); el.innerHTML = '';
+            const is21 = calc(arr) === 21;
+            arr.forEach((c, i) => {
+                let cardDiv = document.createElement('div');
+                cardDiv.className = `card ${is21 ? 'gold-glow' : ''}`;
+                cardDiv.style.animationDelay = (i * 0.1) + 's';
+                cardDiv.innerHTML = `<div>${c.v}</div><div style="font-size:24px; align-self:center">${c.s}</div><div style="transform:rotate(180deg)">${c.v}</div>`;
+                el.appendChild(cardDiv);
+            });
+        };
+        renderHand(p1Cards, 'p1-cards'); renderHand(p2Cards, 'p2-cards');
+        document.getElementById('p1-score').innerText = calc(p1Cards); document.getElementById('p2-score').innerText = calc(p2Cards);
+    }
+
+    function draw() { const v=['A','2','3','4','5','6','7','8','9','10','J','Q','K'][Math.floor(Math.random()*13)]; return {v, p:isNaN(v)?(v==='A'?11:10):parseInt(v), s:['♥','♦','♣','♠'][Math.floor(Math.random()*4)]}; }
+    function calc(h) { let t = h.reduce((a,b)=>a+b.p,0), as = h.filter(c=>c.v==='A').length; while(t>21 && as>0){t-=10; as--;} return t; }
+
+    function endRound() {
+    const s1 = calc(p1Cards), s2 = calc(p2Cards);
+    let res = "";
+    if(s1 > 21) { res = "P2 KAZANDI!"; b2 += pot; } 
+    else if(s2 > 21) { res = "P1 KAZANDI!"; b1 += pot; }
+    else if(s1 > s2) { res = "P1 KAZANDI!"; b1 += pot; } 
+    else if(s2 > s1) { res = "P2 KAZANDI!"; b2 += pot; }
+    else { res = "BERABERE!"; b1 += pot/2; b2 += pot/2; }
+
+    document.getElementById('winner-text').innerText = res;
+    document.getElementById('result-modal').style.display = 'flex';
+    
+    // Sadece P1 yeni turu başlatabilir
+    if(myRole === 'p1') {
+        document.getElementById('next-round-btn').style.display = 'block';
+    }
+    
+    render();
+}
+</script>
+</body>
+</html>
